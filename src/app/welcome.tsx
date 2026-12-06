@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Platform, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BeforeAfter } from '@/components/before-after';
@@ -17,21 +17,36 @@ const HERO_AFTER = STYLE_IMAGES.modern;
 export default function Welcome() {
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
+  const [webError, setWebError] = useState('');
+  const { from, error } = useLocalSearchParams<{ from?: string; error?: string }>();
+  const googleError = from === 'google' && typeof error === 'string' ? error : undefined;
+  const showWebError = webError || (googleError === 'account_not_linked'
+    ? 'Sign in with your email and password, then connect Google from Profile.'
+    : googleError ? `Google sign-in failed (${googleError}). Try again or continue with email.` : '');
 
   async function signInWithGoogle() {
     setBusy(true);
+    setWebError('');
+    const web = Platform.OS === 'web';
     try {
-      const result = await authClient.signIn.social({ provider: 'google', callbackURL: '/', errorCallbackURL: '/' });
+      const result = await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: '/',
+        errorCallbackURL: web ? '/welcome?from=google' : '/',
+      });
       if (result.error) {
-        Alert.alert('Sign in failed', result.error.message ?? 'Try again.');
-      } else if (!(await authClient.getSession()).data) {
+        const message = result.error.message ?? 'Google sign-in failed. Try again.';
+        if (web) setWebError(message);
+        else Alert.alert('Sign in failed', message);
+      } else if (!web && !(await authClient.getSession()).data) {
         Alert.alert(
           "Google sign-in didn't finish",
           'If you already created an account with this email and a password, sign in with email instead.',
         );
       }
     } catch (e) {
-      if ((e as { code?: string }).code !== 'ERR_REQUEST_CANCELED') Alert.alert('Sign in failed', 'Try again.');
+      if (web) setWebError('Google sign-in failed. Try again.');
+      else if ((e as { code?: string }).code !== 'ERR_REQUEST_CANCELED') Alert.alert('Sign in failed', 'Try again.');
     } finally {
       setBusy(false);
     }
@@ -83,6 +98,9 @@ export default function Welcome() {
           disabled={busy}
           onPress={signInWithGoogle}
         />
+        {!!showWebError && (
+          <Text accessibilityRole="alert" className="text-sm text-danger">{showWebError}</Text>
+        )}
         <Button
           title="Continue with email"
           icon={<Icon name={{ ios: 'envelope.fill', android: 'mail' }} size={22} color={C.accentInk} />}

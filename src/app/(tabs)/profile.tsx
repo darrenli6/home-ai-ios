@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
+import { useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -45,7 +46,39 @@ export default function Profile() {
   const insets = useSafeAreaInsets();
   const { data: session } = authClient.useSession();
   const remaining = useRemainingToday();
-  const [busy, setBusy] = useState<'signOut' | 'delete' | null>(null);
+  const [busy, setBusy] = useState<'signOut' | 'delete' | 'linkGoogle' | null>(null);
+  const [googleLinked, setGoogleLinked] = useState(false);
+  const [linkError, setLinkError] = useState('');
+  const { link, error } = useLocalSearchParams<{ link?: string; error?: string }>();
+  const linkCallbackFailed = link === 'google' && Boolean(error);
+  const userId = session?.user.id;
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !userId) return;
+    let active = true;
+    void authClient.listAccounts().then(({ data }) => {
+      if (active) setGoogleLinked(data?.some((account) => account.providerId === 'google') ?? false);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [userId]);
+
+  async function linkGoogle() {
+    setBusy('linkGoogle');
+    setLinkError('');
+    try {
+      const { error } = await authClient.linkSocial({
+        provider: 'google',
+        callbackURL: '/profile',
+        errorCallbackURL: '/profile?link=google',
+        loginHint: session?.user.email,
+      });
+      if (error) setLinkError(error.message ?? 'Could not connect Google. Try again.');
+    } catch {
+      setLinkError('Could not connect Google. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function deleteAccount() {
     setBusy('delete');
@@ -136,6 +169,11 @@ export default function Profile() {
       </Section>
 
       <Section title="Account">
+        {Platform.OS === 'web' && (googleLinked ? (
+          <Text className="border-b border-line px-4 py-4 text-base text-cream">Google connected</Text>
+        ) : (
+          <Row icon={{ ios: 'link', android: 'link' }} label="Connect Google" loading={busy === 'linkGoogle'} onPress={linkGoogle} />
+        ))}
         <Row
           icon={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout' }}
           label="Sign out"
@@ -148,6 +186,11 @@ export default function Profile() {
         />
         <Row icon={{ ios: 'trash', android: 'delete_forever' }} label="Delete account" danger loading={busy === 'delete'} last onPress={confirmDelete} />
       </Section>
+      {(!!linkError || linkCallbackFailed) && (
+        <Text accessibilityRole="alert" className="text-sm text-danger">
+          {linkError || 'Could not connect Google. Try again with the Google account that uses your sign-in email.'}
+        </Text>
+      )}
 
       <Text className="text-center text-xs text-faint">Version {Constants.expoConfig?.version}</Text>
     </ScrollView>
