@@ -1,0 +1,32 @@
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css';
+@import 'nativewind/theme';
+
+/* One warm dark palette, inspired by design/app-design-ref.png */
+@theme {
+  --color-bg: #12100e;
+  --color-surface: #1d1a17;
+  --color-elevated: #29251f;
+  --color-line: #383229;
+  --color-cream: #f4ede3;
+  --color-muted: #a39888;
+  --color-faint: #6f665a;
+  --color-accent: #cdb08a;
+  --color-accent-ink: #1a1510;
+  --color-danger: #e0806b;
+
+  /* Type scale = iOS default Dynamic Type sizes (footnote 13, subheadline 15, body 17…) */
+  --text-xs: 13px;
+  --text-sm: 15px;
+  --text-base: 17px;
+  --text-lg: 19px;
+  --text-xl: 22px;
+  --text-2xl: 26px;
+  --text-3xl: 32px;
+}
+
+/* NativeWind treats 1rem as 14px unless set here, which shrank all text and spacing. */
+:root {
+  font-size: 16px;
+}
